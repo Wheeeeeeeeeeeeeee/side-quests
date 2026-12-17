@@ -102,6 +102,15 @@
   #rollResult { margin-top:10px; padding:10px; border:3px dashed var(--accent2); display:none; font-size:17px; }
   #rollResult .rcat { color:var(--dim); font-size:13px; display:block; }
   #rollResult .ractions { margin-top:8px; display:flex; gap:8px; }
+  .roll-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
+  .roll-tools button { min-height:44px; }
+  .roll-fields { padding:10px; margin:10px 0; border:2px solid var(--border); background:var(--bg); }
+  .roll-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 180px),1fr)); gap:10px; }
+  .roll-grid label { display:flex; flex-direction:column; gap:4px; color:var(--text); font-size:14px; min-width:0; }
+  .roll-grid select { color-scheme:dark; background:var(--ink); color:var(--text); border:2px solid var(--border); font:inherit; font-size:16px; min-height:44px; padding:6px; width:100%; }
+  .roll-grid input { min-height:44px; }
+  .roll-fields h2 { font-size:17px; color:var(--accent); margin-bottom:8px; }
+  #rollBtn { background:var(--accent); color:var(--ink); border-color:var(--accent); font-weight:700; }
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
   .tab {
     font-family: 'Press Start 2P', monospace; font-size: 8px; letter-spacing: .5px;
@@ -147,9 +156,49 @@
 
   <div class="panel" id="rollPanel">
     <div class="ptitle">ROLL A SIDE QUEST</div>
-    <div class="muted" style="margin-top:0">Choose categories and roll. Finish a quest, then roll and do it again.</div>
-    <div class="rollbox" id="rollCats"></div>
-    <button id="rollBtn">&#127922; Roll</button>
+    <div class="muted" style="margin-top:0">Choose categories and roll, or answer a few questions to find a quest that fits right now.</div>
+    <div class="rollbox" id="rollCats" role="group" aria-label="Quest categories"></div>
+    <div class="roll-tools">
+      <button type="button" id="rollBtn">&#127922; Roll</button>
+      <button type="button" id="rollFiltersToggle" aria-controls="rollFilters" aria-expanded="false">Filters</button>
+      <button type="button" id="rollQuizToggle" aria-controls="rollQuiz" aria-expanded="false">Quick setup</button>
+    </div>
+    <div id="rollSummary" class="muted" role="status"></div>
+    <section id="rollFilters" class="roll-fields" aria-label="Roll filters" hidden>
+      <div class="roll-grid">
+        <label>Minimum time (minutes)<input type="number" id="rollMin" min="1" max="1440" step="1" placeholder="No minimum"></label>
+        <label>Maximum time (minutes)<input type="number" id="rollMax" min="1" max="1440" step="1" placeholder="No maximum"></label>
+        <label>Difficulty<select id="rollEffort">
+          <option value="any">Any difficulty</option><option value="easy">Easy only</option><option value="upto-medium">Easy or medium</option>
+          <option value="medium">Medium only</option><option value="hard">Hard only</option>
+        </select></label>
+        <label>Quest status<select id="rollStatus">
+          <option value="any">Any status</option><option value="ready">Not in progress</option><option value="new">Never tried</option>
+          <option value="repeat">Completed before</option><option value="active">In progress</option>
+        </select></label>
+        <label>Back-to-back rolls<select id="rollRepeat"><option value="avoid">Skip the last pick if possible</option><option value="allow">Allow the same pick</option></select></label>
+        <label>Missing time or difficulty<select id="rollUnknown"><option value="exclude">Skip if a filter needs it</option><option value="include">Include anyway</option></select></label>
+      </div>
+      <p class="muted">Time and difficulty can be set under Roll details on each quest. Some quests start with estimates.</p>
+      <div class="roll-tools"><button type="button" id="rollReset" class="small">Reset all filters</button></div>
+      <div class="muted" id="rollError" role="alert"></div>
+    </section>
+    <form id="rollQuiz" class="roll-fields" hidden>
+      <h2>What fits right now?</h2>
+      <div class="roll-grid">
+        <label>How much time do you have?<input type="number" id="quizTime" min="1" max="1440" step="1" placeholder="Minutes, e.g. 10" required></label>
+        <label>How hard do you want to go?<select id="quizEffort">
+          <option value="easy">Keep it easy</option><option value="upto-medium">I can do something moderate</option>
+          <option value="any">Any difficulty is fine</option><option value="hard">Give me a challenge</option>
+        </select></label>
+        <label>What kind of pick sounds good?<select id="quizStatus">
+          <option value="ready">Anything not in progress</option><option value="new">Something I've never tried</option>
+          <option value="repeat">Something I've done before</option><option value="active">Something I already started</option><option value="any">Anything</option>
+        </select></label>
+      </div>
+      <p class="muted">This sets your time limit, difficulty and quest status. It keeps your selected categories.</p>
+      <div class="roll-tools"><button type="submit" class="small">Apply to roll filters</button></div>
+    </form>
     <div id="rollResult" role="status" aria-live="polite"></div>
   </div>
 
@@ -193,8 +242,8 @@ const err = m => { $('error').textContent = m || ''; };
 async function init() {
   if (!SUPABASE_URL || !SUPABASE_KEY) { $('loginPanel').classList.remove('hidden'); err('App not configured yet.'); return; }
   const { data: { session } } = await sb.auth.getSession();
-  if (session) showApp(); else $('loginPanel').classList.remove('hidden');
-  sb.auth.onAuthStateChange((_e, s) => { if (s) showApp(); });
+  if (session) showApp(session.user.id); else $('loginPanel').classList.remove('hidden');
+  sb.auth.onAuthStateChange((_e, s) => { if (s) showApp(s.user.id); });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sb.auth.getSession(); if (!$('app').classList.contains('hidden')) loadQuests(); } });
 
@@ -215,7 +264,11 @@ $('loginBtn').onclick = async () => {
 };
 $('signout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
-function showApp() {
+function showApp(userId) {
+  if (rollOwner !== userId) {
+    rollOwner = userId;
+    renderRollSettings();
+  }
   $('loginPanel').classList.add('hidden');
   $('app').classList.remove('hidden');
   loadQuests();
@@ -245,6 +298,7 @@ async function loadQuests() {
   });
   renderQuests();
   renderRollCats();
+  renderRollSummary();
 }
 
 function questCat(q) {
@@ -298,6 +352,15 @@ function renderQuests() {
       st.className = 'badge ' + (q.inProgress ? 'st-go' : 'st-new');
       st.textContent = q.inProgress ? 'In progress - since ' + new Date(q.started_at).toLocaleDateString() : q.completionCount ? 'Ready again' : 'Not started';
       meta.appendChild(st);
+      const details = questRollDetails(q);
+      const rollInfo = document.createElement('button');
+      rollInfo.type = 'button';
+      rollInfo.className = 'badge';
+      rollInfo.textContent = rollDetailsLabel(details) || 'Set roll details';
+      rollInfo.setAttribute('aria-label', 'Roll details for ' + q.title + ': ' + rollInfo.textContent);
+      rollInfo.setAttribute('aria-expanded', 'false');
+      rollInfo.onclick = () => toggleRollDetails(row, q, rollInfo);
+      meta.appendChild(rollInfo);
       if (q.completionCount) {
         const count = document.createElement('span'); count.className = 'badge';
         count.textContent = 'Completed ' + q.completionCount + (q.completionCount === 1 ? ' time' : ' times');
@@ -425,8 +488,8 @@ function celebrate(text) {
 }
 
 const NOCAT = '(no category)';
-function getSel() { try { return JSON.parse(localStorage.getItem('sq_roll_cats') || '[]'); } catch (e) { return []; } }
-function setSel(a) { localStorage.setItem('sq_roll_cats', JSON.stringify(a)); }
+function getSel() { return readLocal(localKey('cats'), null) ?? readLocal('sq_roll_cats', []); }
+function setSel(a) { writeLocal(localKey('cats'), a); }
 function catLabel(q) { return questCat(q) || NOCAT; }
 function renderRollCats() {
   const labels = new Map();
@@ -443,7 +506,7 @@ function renderRollCats() {
   allChip.className = 'chip' + (allOn ? ' on' : '');
   allChip.setAttribute('aria-pressed', String(allOn));
   allChip.textContent = 'All';
-  allChip.onclick = () => { setSel([]); renderRollCats(); };
+  allChip.onclick = () => { setSel([]); renderRollCats(); rollCriteriaChanged(); allChipFocus(); };
   box.appendChild(allChip);
   all.forEach(c => {
     const b = document.createElement('button');
@@ -456,27 +519,183 @@ function renderRollCats() {
       const cur = getSel();
       const i = cur.findIndex(x => x.toLowerCase() === c.toLowerCase());
       if (i >= 0) cur.splice(i, 1); else cur.push(c);
-      setSel(cur); renderRollCats();
+      setSel(cur); renderRollCats(); rollCriteriaChanged();
+      [...box.children].find(node => node.textContent === c)?.focus();
     };
     box.appendChild(b);
   });
 }
+function allChipFocus() { $('rollCats').firstElementChild?.focus(); }
+
+let rollOwner = null;
+const memoryStore = new Map();
+const localKey = name => 'sq_roll_v1_' + (rollOwner || 'guest') + '_' + name;
+function readLocal(key, fallback) {
+  if (memoryStore.has(key)) return memoryStore.get(key);
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+function writeLocal(key, value) {
+  memoryStore.set(key, value);
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Works for the session if storage is unavailable. */ }
+}
+const filterIds = { min: 'rollMin', max: 'rollMax', effort: 'rollEffort', status: 'rollStatus', repeat: 'rollRepeat', unknown: 'rollUnknown' };
+const defaultFilters = { min: null, max: null, effort: 'any', status: 'any', repeat: 'avoid', unknown: 'exclude' };
+const effortNames = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+function questRollDetails(q) {
+  const custom = readLocal(localKey('quest_' + q.id), null);
+  if (custom) return { ...custom, estimated: false };
+  // Estimate from familiar title patterns; no user's quest data is stored in the repo.
+  const title = q.title.toLowerCase();
+  const time = title.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*-?\s*minutes?\b/);
+  const words = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, fifteen:15, twenty:20, thirty:30 };
+  let minutes = time ? words[time[1]] || Number(time[1]) : null;
+  let effort = null;
+  if (/\b(walk|stretch)\b/.test(title) && minutes && minutes <= 20) effort = 'easy';
+  else if (/^read (five|5) pages?\b/.test(title)) { minutes ??= 10; effort = 'easy'; }
+  else if (/\bone[ -]line poem\b/.test(title)) { minutes ??= 5; effort = 'easy'; }
+  else if (/\bsketch\b/.test(title)) { minutes ??= 15; effort = 'medium'; }
+  else if (/^plan\b.*\bfirst task\b/.test(title)) { minutes ??= 5; effort = 'easy'; }
+  return { minutes, effort, estimated: true };
+}
+function rollDetailsLabel(details) {
+  const values = [];
+  if (details.minutes) values.push(details.minutes + ' min');
+  if (effortNames[details.effort]) values.push(effortNames[details.effort]);
+  return values.length ? values.join(' · ') + (details.estimated ? ' (est.)' : '') : '';
+}
+function toggleRollDetails(row, q, button) {
+  const existing = row.querySelector('.quest-roll-editor');
+  if (existing) { existing.remove(); button.setAttribute('aria-expanded', 'false'); return; }
+  const details = questRollDetails(q);
+  const form = document.createElement('form');
+  form.className = 'roll-fields quest-roll-editor';
+  form.innerHTML = `<div class="roll-grid">
+    <label>Estimated minutes<input name="minutes" type="number" min="1" max="1440" step="1" placeholder="Not set"></label>
+    <label>Difficulty<select name="effort"><option value="">Not set</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label>
+    </div><p class="muted">Saved in this browser. This does not change the quest, XP or history.</p>
+    <div class="roll-tools"><button type="submit" class="small">Save roll details</button><button type="button" class="small" data-cancel>Cancel</button></div>`;
+  form.elements.minutes.value = details.minutes ?? '';
+  form.elements.effort.value = details.effort ?? '';
+  function close() { form.remove(); button.setAttribute('aria-expanded', 'false'); button.focus(); }
+  form.querySelector('[data-cancel]').onclick = close;
+  form.onsubmit = event => {
+    event.preventDefault();
+    const updated = { minutes: form.elements.minutes.valueAsNumber || null, effort: form.elements.effort.value || null, estimated: false };
+    writeLocal(localKey('quest_' + q.id), updated);
+    button.textContent = rollDetailsLabel(updated) || 'Set roll details';
+    button.setAttribute('aria-label', 'Roll details for ' + q.title + ': ' + button.textContent);
+    close(); rollCriteriaChanged();
+  };
+  button.setAttribute('aria-expanded', 'true');
+  row.appendChild(form);
+  form.elements.minutes.focus();
+}
+function getRollSettings() { return { ...defaultFilters, ...readLocal(localKey('filters'), {}) }; }
+function renderRollSettings() {
+  const filters = getRollSettings();
+  Object.entries(filterIds).forEach(([key, id]) => { $(id).value = filters[key] ?? ''; });
+  $('rollError').textContent = '';
+  renderRollSummary();
+}
+function getRollPool(filters = getRollSettings()) {
+  const sel = getSel().map(x => x.toLowerCase());
+  return quests.filter(q => {
+    if (sel.length && !sel.includes(catLabel(q).toLowerCase())) return false;
+    if (filters.status === 'ready' && q.inProgress) return false;
+    if (filters.status === 'new' && (q.inProgress || q.started_at || q.completionCount)) return false;
+    if (filters.status === 'repeat' && !q.completionCount) return false;
+    if (filters.status === 'active' && !q.inProgress) return false;
+    const { minutes, effort } = questRollDetails(q);
+    const includeUnknown = filters.unknown === 'include';
+    if (filters.min != null || filters.max != null) {
+      if (minutes == null ? !includeUnknown : minutes < (filters.min ?? 0) || minutes > (filters.max ?? Infinity)) return false;
+    }
+    if (filters.effort !== 'any') {
+      const allowed = filters.effort === 'upto-medium' ? ['easy', 'medium'] : [filters.effort];
+      if (effort == null ? !includeUnknown : !allowed.includes(effort)) return false;
+    }
+    return true;
+  });
+}
+function renderRollSummary() {
+  const filters = getRollSettings();
+  const count = getRollPool(filters).length;
+  const parts = [];
+  if (filters.min != null && filters.max != null) parts.push(filters.min + ' to ' + filters.max + ' min');
+  else if (filters.min != null) parts.push('At least ' + filters.min + ' min');
+  else if (filters.max != null) parts.push('Up to ' + filters.max + ' min');
+  if (filters.effort !== 'any') parts.push($('rollEffort').selectedOptions[0]?.textContent || 'Difficulty filter');
+  if (filters.status !== 'any') parts.push($('rollStatus').selectedOptions[0]?.textContent || 'Status filter');
+  $('rollSummary').textContent = count + (count === 1 ? ' matching quest' : ' matching quests') + (parts.length ? ' · ' + parts.join(' · ') : '');
+}
+function rollCriteriaChanged() {
+  $('rollResult').style.display = 'none';
+  $('rollResult').replaceChildren();
+  document.querySelectorAll('.quest.hl').forEach(x => x.classList.remove('hl'));
+  renderRollSummary();
+}
+function setRollPanel(name, open) {
+  $(name).hidden = !open;
+  $(name + 'Toggle').setAttribute('aria-expanded', String(open));
+}
+function toggleRollPanel(name, other) {
+  const open = $(name).hidden;
+  setRollPanel(name, open);
+  if (open) setRollPanel(other, false);
+}
+$('rollFiltersToggle').onclick = () => toggleRollPanel('rollFilters', 'rollQuiz');
+$('rollQuizToggle').onclick = () => toggleRollPanel('rollQuiz', 'rollFilters');
+function validateRollFields() {
+  const min = $('rollMin');
+  const max = $('rollMax');
+  if (!min.validity.valid || !max.validity.valid) return 'Use whole minutes between 1 and 1440.';
+  if (min.value && max.value && min.valueAsNumber > max.valueAsNumber) return 'The minimum time cannot be more than the maximum.';
+  return '';
+}
+$('rollFilters').addEventListener('input', () => {
+  const error = validateRollFields();
+  $('rollError').textContent = error;
+  if (error) { $('rollResult').style.display = 'none'; return; }
+  const params = Object.fromEntries(Object.entries(filterIds).map(([key, id]) => [key, ['min', 'max'].includes(key) ? $(id).valueAsNumber || null : $(id).value]));
+  writeLocal(localKey('filters'), params);
+  rollCriteriaChanged();
+});
+$('rollReset').onclick = () => {
+  writeLocal(localKey('filters'), defaultFilters);
+  setSel([]);
+  renderRollSettings(); renderRollCats(); rollCriteriaChanged();
+};
+$('rollQuiz').onsubmit = event => {
+  event.preventDefault();
+  writeLocal(localKey('filters'), { ...getRollSettings(), min: null, max: $('quizTime').valueAsNumber,
+    effort: $('quizEffort').value, status: $('quizStatus').value, unknown: 'exclude' });
+  renderRollSettings(); rollCriteriaChanged();
+  setRollPanel('rollQuiz', false);
+  setRollPanel('rollFilters', true);
+  $('rollBtn').focus();
+};
+
 let rollCount = 0;
 function doRoll() {
-  const sel = getSel().map(x => x.toLowerCase());
-  let pool = quests.filter(q => !sel.length || sel.includes(catLabel(q).toLowerCase()));
+  if (validateRollFields()) {
+    setRollPanel('rollQuiz', false); setRollPanel('rollFilters', true);
+    $('rollError').textContent = validateRollFields();
+    return;
+  }
+  const settings = getRollSettings();
+  let pool = getRollPool(settings);
   const r = $('rollResult');
   r.style.display = 'block';
   if (window.__lastRoll && !pool.some(q => q.id === window.__lastRoll)) window.__lastRoll = null;
-  if (!pool.length) { r.textContent = sel.length ? 'No side quests in those categories. Switch back to All or add some below!' : 'No side quests to roll yet. Add one below!'; return; }
+  if (!pool.length) { r.textContent = quests.length ? 'No quests match. Try changing a filter or selecting All categories.' : 'No side quests to roll yet. Add one below!'; return; }
   const availableCount = pool.length;
-  if (pool.length > 1 && window.__lastRoll) { const p2 = pool.filter(q => q.id !== window.__lastRoll); if (p2.length) pool = p2; }
+  if (settings.repeat === 'avoid' && pool.length > 1 && window.__lastRoll) { const p2 = pool.filter(q => q.id !== window.__lastRoll); if (p2.length) pool = p2; }
   const q = pool[Math.floor(Math.random() * pool.length)];
   window.__lastRoll = q.id;
   rollCount += 1;
   $('rollBtn').textContent = '🎲 Roll again';
   r.innerHTML = '<span class="rcat"></span><span class="rt"></span><div class="muted rnote"></div><div class="ractions"></div>';
-  r.querySelector('.rcat').textContent = catLabel(q) + ' - +' + q.xp + ' XP';
+  r.querySelector('.rcat').textContent = [catLabel(q), '+' + q.xp + ' XP', rollDetailsLabel(questRollDetails(q)) || 'Time and difficulty not set'].join(' · ');
   r.querySelector('.rt').textContent = q.title;
   r.querySelector('.rnote').textContent = 'Roll ' + rollCount + (availableCount === 1 ? ' - One quest here. Roll it and do it as often as you like.' : ' - Keep rolling until you find one you like.');
   const a = r.querySelector('.ractions');
