@@ -77,6 +77,11 @@
   #celebrate .box { display:inline-block; background:var(--card); border-radius:18px; padding:24px 32px; font-weight:600; box-shadow:0 20px 60px rgba(0,0,0,.3); }
   #celebrate .big { display:block; font-size:44px; margin-bottom:8px; }
   [hidden], .hidden { display:none !important; }
+  .wheelwrap { position:relative; width:min(100%,320px); margin:4px auto 14px; aspect-ratio:1; }
+  #wheel { width:100%; height:100%; display:block; border-radius:50%; box-shadow:0 10px 30px rgba(0,0,0,.18); transition:transform 4s cubic-bezier(.12,.68,.08,1); }
+  #wheel text { fill:#fff; font-size:8.5px; font-weight:600; }
+  .pointer { position:absolute; left:50%; top:-6px; margin-left:-13px; width:0; height:0; border-left:13px solid transparent; border-right:13px solid transparent; border-top:24px solid var(--ink); z-index:2; }
+  .hub { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background:var(--card); box-shadow:0 2px 10px rgba(0,0,0,.25); }
 </style>
 <script>
   // Follow the Light/Dark/Auto choice made on the Goals site (same web address).
@@ -108,8 +113,9 @@
 
   <div class="card pad" id="rollPanel">
         <div class="rollbox" id="rollCats" role="group" aria-label="Quest categories"></div>
+    <div class="wheelwrap" aria-hidden="true"><div class="pointer"></div><svg id="wheel" viewBox="-100 -100 200 200"></svg><div class="hub"></div></div>
     <div class="roll-tools">
-      <button type="button" id="rollBtn">Roll a quest</button>
+      <button type="button" id="rollBtn">Spin the wheel</button>
     </div>
     <div class="roll-tools">
       <button type="button" id="rollFiltersToggle" aria-controls="rollFilters" aria-expanded="false">Filters</button>
@@ -567,6 +573,7 @@ function getRollPool(filters = getRollSettings()) {
   });
 }
 function renderRollSummary() {
+  drawWheel();
   const filters = getRollSettings();
   const count = getRollPool(filters).length;
   const parts = [];
@@ -625,6 +632,26 @@ $('rollQuiz').onsubmit = event => {
 };
 
 let rollCount = 0;
+const COLORS = ['#007aff','#34c759','#ff9500','#af52de','#ff2d55','#5856d6','#00a3c4','#a2845e'];
+let wheelPool = [], wheelAngle = 0, spinTimer = null;
+function drawWheel() {
+  clearTimeout(spinTimer); spinTimer = null; $('rollBtn').disabled = false;
+  wheelPool = getRollPool();
+  const svg = $('wheel'), n = wheelPool.length;
+  const ns = 'http://www.w3.org/2000/svg';
+  const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (text) e.textContent = text; svg.appendChild(e); };
+  svg.replaceChildren();
+  svg.style.transition = 'none'; svg.style.transform = 'rotate(0deg)'; wheelAngle = 0;
+  svg.getBoundingClientRect(); svg.style.transition = '';
+  if (n < 2) add('circle', { r: 100, fill: n ? COLORS[0] : '#8e8e93' });
+  const step = 360 / Math.max(n, 1);
+  const pt = deg => [100 * Math.sin(deg * Math.PI / 180), -100 * Math.cos(deg * Math.PI / 180)].join(' ');
+  wheelPool.forEach((q, i) => {
+    if (n > 1) add('path', { d: 'M0 0 L' + pt(i * step) + ' A100 100 0 0 1 ' + pt((i + 1) * step) + 'Z', fill: COLORS[(i === n - 1 && i % COLORS.length === 0) ? 1 : i % COLORS.length], stroke: '#fff', 'stroke-width': .8 });
+    const label = q.title.length > 17 ? q.title.slice(0, 16).trim() + '\u2026' : q.title;
+    add('text', { x: 93, y: 3, 'text-anchor': 'end', transform: 'rotate(' + ((i + .5) * step - 90) + ')' }, n > 16 ? String(i + 1) : label);
+  });
+}
 function doRoll() {
   if (validateRollFields()) {
     setRollPanel('rollQuiz', false); setRollPanel('rollFilters', true);
@@ -634,19 +661,19 @@ function doRoll() {
   const settings = getRollSettings();
   let pool = getRollPool(settings);
   const r = $('rollResult');
-  r.style.display = 'block';
+  r.style.display = 'none';
   if (window.__lastRoll && !pool.some(q => q.id === window.__lastRoll)) window.__lastRoll = null;
-  if (!pool.length) { r.textContent = quests.length ? 'No quests match. Try changing a filter or selecting All categories.' : 'No side quests to roll yet. Tap + to add one.'; return; }
+  if (!pool.length) { r.style.display = 'block'; r.textContent = quests.length ? 'No quests match. Try changing a filter or selecting All categories.' : 'No side quests to roll yet. Tap + to add one.'; return; }
   const availableCount = pool.length;
   if (settings.repeat === 'avoid' && pool.length > 1 && window.__lastRoll) { const p2 = pool.filter(q => q.id !== window.__lastRoll); if (p2.length) pool = p2; }
   const q = pool[Math.floor(Math.random() * pool.length)];
   window.__lastRoll = q.id;
   rollCount += 1;
-  $('rollBtn').textContent = 'Roll again';
+  $('rollBtn').textContent = 'Spin again';
   r.innerHTML = '<span class="rcat"></span><span class="rt"></span><div class="muted rnote"></div><div class="ractions"></div>';
   r.querySelector('.rcat').textContent = [catLabel(q), '+' + q.xp + ' XP', rollDetailsLabel(questRollDetails(q)) || 'Time and difficulty not set'].join(' · ');
   r.querySelector('.rt').textContent = q.title;
-  r.querySelector('.rnote').textContent = 'Roll ' + rollCount + (availableCount === 1 ? ' - One quest here. Roll it and do it as often as you like.' : ' - Keep rolling until you find one you like.');
+  r.querySelector('.rnote').textContent = 'Spin ' + rollCount + (availableCount === 1 ? ' - One quest here. Roll it and do it as often as you like.' : ' - Keep spinning until you find one you like.');
   const a = r.querySelector('.ractions');
   const view = document.createElement('button'); view.className = 'small'; view.textContent = 'View in list';
   view.onclick = () => {
@@ -656,7 +683,16 @@ function doRoll() {
   a.appendChild(view);
   document.querySelectorAll('.quest.hl').forEach(x => x.classList.remove('hl'));
   const card = document.querySelector('.quest[data-id="' + q.id + '"]');
-  if (card) card.classList.add('hl');
+  // Land the chosen quest under the pointer, after a few full turns.
+  const step = 360 / wheelPool.length;
+  const target = (360 - (wheelPool.findIndex(x => x.id === q.id) + .5) * step + 360) % 360;
+  wheelAngle += 360 * 5 + ((target - wheelAngle % 360) + 360) % 360;
+  $('wheel').style.transform = 'rotate(' + wheelAngle + 'deg)';
+  $('rollBtn').disabled = true;
+  spinTimer = setTimeout(() => {
+    spinTimer = null; $('rollBtn').disabled = false; r.style.display = 'block';
+    if (card) card.classList.add('hl');
+  }, 4100);
 }
 $('rollBtn').onclick = doRoll;
 
