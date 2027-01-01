@@ -8,158 +8,110 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0f0e17">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-  :root {
-    --bg: #0f0e17; --panel: #1a1b26; --panel2: #24253a; --border: #3d3f5c;
-    --text: #e6edf3; --dim: #9aa0b5; --accent: #58d68d; --accent2: #f7c948;
-    --danger: #f47067; --ink: #16161e;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.4;
-    padding: 16px; max-width: 640px; margin: 0 auto;
-  }
-  body::after {
-    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 50;
-    background: repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 3px);
-    opacity: .35;
-  }
-  h1 {
-    font-family: 'Press Start 2P', monospace; font-size: 15px; letter-spacing: 1px;
-    color: var(--accent2); text-shadow: 3px 3px 0 var(--ink); margin-bottom: 6px;
-  }
-  h1 .sub { color: var(--dim); font-family: inherit; font-size: 14px; line-height: 1.4; text-shadow: none; display: block; margin-top: 6px; }
-  .panel {
-    background: var(--panel); border: 4px solid var(--border);
-    box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(0,0,0,.25);
-    padding: 14px; margin: 14px 0;
-  }
-  .ptitle { font-family: 'Press Start 2P', monospace; font-size: 10px; color: var(--accent); margin-bottom: 8px; }
-
-  .quest { display: block; padding: 12px 0; border-bottom: 3px solid var(--border); position: relative; }
-  .quest:last-child { border-bottom: none; }
-  .quest .name { display: block; width: 100%; font-size: 17px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-  .quest .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
-  .quest .xp { color: var(--accent2); font-size: 14px; white-space: nowrap; }
-  .quest .actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
-  .quest .actions .grow { flex: 1; }
-  .quest.done .name { color: var(--dim); text-decoration: line-through; }
-  .quest.hl { outline: 3px solid var(--accent2); outline-offset: 2px; background: rgba(247,201,72,.08); }
-  .badge.st-new { color: var(--dim); }
-  .badge.st-go { color: var(--ink); background: var(--accent2); border-color: var(--accent2); }
-  .menu { position: absolute; right: 0; bottom: 48px; background: var(--panel2); border: 3px solid var(--border); box-shadow: 0 3px 0 var(--ink); z-index: 5; }
-  .menu button { display: block; width: 100%; text-align: left; box-shadow: none; border: none; color: var(--danger); min-width: 140px; }
-  button {
-    cursor: pointer; background: var(--panel2); color: var(--text);
-    border: 3px solid var(--border); box-shadow: 0 3px 0 var(--ink);
-    font-family: inherit; font-size: 15px; padding: 9px 14px;
-  }
-  button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-  button.done-btn {
-    background: var(--accent); color: var(--ink); border-color: var(--ink);
-    font-family: 'Press Start 2P', monospace; font-size: 9px; padding: 9px 10px 7px;
-  }
-  button.small { padding: 8px 12px; font-size: 14px; min-height: 36px; }
-  button.danger { color: var(--danger); }
-
-  input {
-    background: var(--ink); border: 3px solid var(--border); color: var(--text);
-    padding: 10px 10px; font-family: inherit; font-size: 16px; width: 100%;
-  }
-  input:focus { outline: none; border-color: var(--accent); }
-  .addrow { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: stretch; }
-  .addrow input, .addrow button { width: 100%; }
-
-  .muted { color: var(--dim); font-size: 14px; margin-top: 6px; line-height: 1.45; }
-
-  .badge {
-    font-size: 13px; padding: 4px 8px; border: 2px solid var(--border);
-    color: var(--dim); white-space: nowrap;
-  }
-  button.badge { cursor: pointer; background: none; box-shadow: none; font-family: inherit; font-size: 13px; padding: 4px 8px; }
-  button.badge:active { transform: none; box-shadow: none; }
-  .cathead {
-    font-family: 'Press Start 2P', monospace; font-size: 10px; color: var(--accent2);
-    text-shadow: 2px 2px 0 var(--ink); margin: 14px 0 2px; letter-spacing: 1px;
-  }
-  .cat-editor { display: flex; gap: 8px; align-items: center; padding: 6px 0 6px 12px; flex-wrap: wrap; }
-  .cat-editor input { flex: 1; min-width: 120px; }
-  #newCat { max-width: none; }
-
-  .rollbox { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
-  .chip { cursor:pointer; user-select:none; padding:5px 10px; border:3px solid var(--border); background:var(--panel2); color:var(--dim); font-size:15px; }
-  button.chip { font-family: inherit; box-shadow:none; }
-  button.chip:active { transform:none; box-shadow:none; }
-  .chip.on { background:var(--accent); color:var(--ink); border-color:var(--accent); }
-  #rollResult { margin-top:10px; padding:10px; border:3px dashed var(--accent2); display:none; font-size:17px; }
-  #rollResult .rcat { color:var(--dim); font-size:13px; display:block; }
-  #rollResult .ractions { margin-top:8px; display:flex; gap:8px; }
-  .roll-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
-  .roll-tools button { min-height:44px; }
-  .roll-fields { padding:10px; margin:10px 0; border:2px solid var(--border); background:var(--bg); }
-  .roll-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 180px),1fr)); gap:10px; }
-  .roll-grid label { display:flex; flex-direction:column; gap:4px; color:var(--text); font-size:14px; min-width:0; }
-  .roll-grid select { color-scheme:dark; background:var(--ink); color:var(--text); border:2px solid var(--border); font:inherit; font-size:16px; min-height:44px; padding:6px; width:100%; }
-  .roll-grid input { min-height:44px; }
-  .roll-fields h2 { font-size:17px; color:var(--accent); margin-bottom:8px; }
-  #rollBtn { background:var(--accent); color:var(--ink); border-color:var(--accent); font-weight:700; }
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
-  .tab {
-    font-family: 'Press Start 2P', monospace; font-size: 8px; letter-spacing: .5px;
-    background: var(--panel); border: 3px solid var(--border); color: var(--dim);
-    padding: 9px 10px 7px; cursor: pointer; box-shadow: 0 3px 0 var(--ink);
-  }
-  .tab:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-  .tab.active { color: var(--ink); background: var(--accent); border-color: var(--accent); }
-
-  /* login */
-  #loginPanel { max-width: 380px; margin: 60px auto; }
-  #loginPanel h1 { margin-bottom: 16px; }
-  #loginPanel input { margin-bottom: 12px; }
-  #loginPanel button { width: 100%; }
-  #error { color: var(--danger); font-size: 15px; margin-top: 8px; min-height: 20px; }
-
-  /* celebrations */
-  #celebrate { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 60; text-align: center; padding-top: 30vh; }
-  #celebrate .box {
-    display: inline-block; background: var(--panel); border: 4px solid var(--accent);
-    box-shadow: 0 6px 0 var(--ink); padding: 26px 36px; font-family: 'Press Start 2P', monospace; font-size: 13px;
-  }
-  #celebrate .box .big { font-size: 44px; display: block; margin-bottom: 14px; }
-
-  .hidden { display: none !important; }
-  #signout { float: right; }
-  a { color: var(--accent); }
+  :root { --bg:#f2f2f7; --card:#fff; --ink:#000; --sub:rgba(60,60,67,.6); --blue:#007aff; --red:#ff3b30; --line:rgba(60,60,67,.2); --fill:rgba(118,118,128,.12); color-scheme:light; }
+  :root[data-theme="dark"] { --bg:#000; --card:#1c1c1e; --ink:#fff; --sub:rgba(235,235,245,.6); --blue:#0a84ff; --red:#ff453a; --line:rgba(84,84,88,.65); --fill:rgba(118,118,128,.24); color-scheme:dark; }
+  @media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --bg:#000; --card:#1c1c1e; --ink:#fff; --sub:rgba(235,235,245,.6); --blue:#0a84ff; --red:#ff453a; --line:rgba(84,84,88,.65); --fill:rgba(118,118,128,.24); color-scheme:dark; } }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { -webkit-text-size-adjust:100%; background:var(--bg); }
+  body { color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif; font-size:17px; line-height:1.3; letter-spacing:-.01em; -webkit-font-smoothing:antialiased; max-width:640px; margin:0 auto; padding:calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+  .head { display:flex; align-items:flex-end; justify-content:space-between; margin:0 4px 16px; }
+  .head p { font-size:13px; font-weight:600; text-transform:uppercase; color:var(--sub); margin-bottom:2px; }
+  h1 { font-size:34px; line-height:1.15; font-weight:700; letter-spacing:-.02em; }
+  h2 { font-size:22px; font-weight:700; margin:26px 4px 8px; }
+  button { font:inherit; letter-spacing:inherit; cursor:pointer; border:0; border-radius:10px; background:var(--fill); color:var(--blue); min-height:44px; padding:8px 16px; -webkit-tap-highlight-color:transparent; transition:opacity .15s, transform .15s; }
+  button:active { transform:scale(.97); opacity:.7; }
+  button:disabled { opacity:.4; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+  button.small { min-height:36px; font-size:15px; padding:6px 14px; }
+  button.primary, #rollBtn, button.done-btn { background:var(--blue); color:#fff; font-weight:600; }
+  #addToggle { width:44px; height:44px; padding:0; border-radius:50%; background:var(--blue); color:#fff; font-size:28px; font-weight:300; line-height:1; }
+  input, select { font:inherit; font-size:17px; width:100%; min-height:44px; border:0; border-radius:10px; background:var(--fill); color:var(--ink); padding:8px 12px; }
+  .card { background:var(--card); border-radius:12px; }
+  .pad { padding:16px; }
+  .muted { color:var(--sub); font-size:13px; line-height:1.4; margin-top:8px; }
+  .muted:empty { display:none; }
+  .rollbox { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+  .chip { min-height:34px; padding:5px 14px; border-radius:17px; font-size:15px; color:var(--ink); }
+  .chip.on { background:var(--ink); color:var(--card); }
+  #rollBtn { width:100%; min-height:50px; }
+  .roll-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .roll-tools button { flex:1; }
+  #rollSummary { text-align:center; }
+  .roll-fields { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .roll-fields h2 { margin:0 0 10px; font-size:17px; }
+  .roll-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:10px; }
+  .roll-grid label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--sub); min-width:0; }
+  #rollError:not(:empty) { color:var(--red); }
+  #rollResult { display:none; margin-top:12px; padding:14px; border-radius:12px; background:var(--fill); }
+  #rollResult .rcat { display:block; font-size:13px; color:var(--sub); margin-bottom:4px; }
+  #rollResult .rt { font-size:22px; font-weight:700; overflow-wrap:anywhere; }
+  #rollResult .ractions { display:flex; gap:8px; margin-top:10px; }
+  .quest { position:relative; padding:14px 16px; }
+  .quest + .quest, .cat-editor + .quest { border-top:.5px solid var(--line); }
+  .quest .name { display:block; overflow-wrap:anywhere; }
+  .quest .meta { display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; font-size:13px; color:var(--sub); margin-top:4px; }
+  button.badge { min-height:28px; padding:0; background:none; font-size:13px; }
+  .badge.st-go { color:#ff9500; font-weight:600; }
+  .quest .actions { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .quest .actions .grow { flex:1; }
+  .quest.hl { background:color-mix(in srgb, var(--blue) 12%, transparent); }
+  .menu { position:absolute; right:12px; bottom:56px; z-index:5; background:var(--card); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.25); }
+  .menu button { background:none; color:var(--red); min-width:180px; }
+  .cat-editor { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:0 16px 14px; }
+  .cat-editor input { flex:1; min-width:120px; }
+  .quest-roll-editor { width:100%; }
+  .addrow { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+  .link-row { display:flex; justify-content:space-between; align-items:center; margin-top:26px; padding:14px 16px; color:var(--ink); text-decoration:none; }
+  .link-row span:last-child { color:var(--sub); }
+  #signout { display:block; width:100%; margin-top:12px; background:var(--card); color:var(--red); border-radius:12px; }
+  #loginPanel { max-width:380px; margin:60px auto; }
+  #loginPanel h1 { margin-bottom:16px; }
+  #loginPanel input { margin-bottom:10px; }
+  #loginPanel button { width:100%; }
+  #error { color:var(--red); font-size:15px; margin-top:8px; min-height:20px; }
+  #celebrate { display:none; position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.35); text-align:center; padding:32vh 24px 0; }
+  #celebrate .box { display:inline-block; background:var(--card); border-radius:18px; padding:24px 32px; font-weight:600; box-shadow:0 20px 60px rgba(0,0,0,.3); }
+  #celebrate .big { display:block; font-size:44px; margin-bottom:8px; }
+  [hidden], .hidden { display:none !important; }
 </style>
+<script>
+  // Follow the Light/Dark/Auto choice made on the Goals site (same web address).
+  (function(){ var t='light'; try { t=(JSON.parse(localStorage.getItem('goals.settings.v1')||'{}').theme||'Light').toLowerCase(); } catch(e){}
+    document.documentElement.dataset.theme=t;
+    var dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name="theme-color"]').setAttribute('content',dark?'#000000':'#f2f2f7'); })();
+</script>
 </head>
 <body>
 
-<div id="loginPanel" class="panel hidden">
+<div id="loginPanel" class="card pad hidden">
   <h1>Side Quests</h1>
   <input id="email" type="text" placeholder="Username or email" autocomplete="username">
   <input id="password" type="password" placeholder="Password" autocomplete="current-password">
-  <button id="loginBtn">Sign in</button>
+  <button id="loginBtn" class="primary">Sign in</button>
   <div id="error"></div>
 </div>
 
 <div id="app" class="hidden">
-  <button id="signout" class="small">Sign out</button>
-  <h1>Side Quests <span class="sub">real-world quests, same account as Goals</span></h1>
+  <header class="head"><div><p id="today"></p><h1>Side Quests</h1></div>
+    <button type="button" id="addToggle" aria-label="New quest" aria-controls="addRow" aria-expanded="false">+</button></header>
+  <div class="card pad addrow" id="addRow" hidden>
+    <input id="newTitle" type="text" placeholder="New side quest">
+    <input id="newCat" type="text" list="catList" placeholder="Category (optional)">
+    <datalist id="catList"></datalist>
+    <button id="addBtn" class="primary">Add quest</button>
+  </div>
 
-  <div class="panel" id="rollPanel">
-    <div class="ptitle">ROLL A SIDE QUEST</div>
-    <div class="muted" style="margin-top:0">Choose categories and roll, or answer a few questions to find a quest that fits right now.</div>
-    <div class="rollbox" id="rollCats" role="group" aria-label="Quest categories"></div>
+  <div class="card pad" id="rollPanel">
+        <div class="rollbox" id="rollCats" role="group" aria-label="Quest categories"></div>
     <div class="roll-tools">
-      <button type="button" id="rollBtn">&#127922; Roll</button>
+      <button type="button" id="rollBtn">Roll a quest</button>
+    </div>
+    <div class="roll-tools">
       <button type="button" id="rollFiltersToggle" aria-controls="rollFilters" aria-expanded="false">Filters</button>
       <button type="button" id="rollQuizToggle" aria-controls="rollQuiz" aria-expanded="false">Quick setup</button>
     </div>
@@ -202,22 +154,10 @@
     <div id="rollResult" role="status" aria-live="polite"></div>
   </div>
 
-  <div class="panel" id="listPanel">
-    <div id="questList"></div>
-    <div class="addrow" id="addRow">
-      <input id="newTitle" type="text" placeholder="Add a side quest...">
-      <input id="newCat" type="text" list="catList" placeholder="Category (optional)">
-      <datalist id="catList"></datalist>
-      <button id="addBtn">Add quest</button>
-    </div>
-  </div>
+  <div id="questList"></div>
 
-  <div class="panel">
-    <div class="ptitle">BACK TO THE TRACKER</div>
-    <div class="muted">Homework, reminders, goals, XP and levels stay on
-      <a href="https://wheeeeeeeeeeeeeee.github.io/goals/">Goals</a>.
-      Every completion earns XP there. Side quests stay available so you can do them again.</div>
-  </div>
+  <a class="card link-row" href="https://wheeeeeeeeeeeeeee.github.io/goals/"><span>Goals</span><span>&rsaquo;</span></a>
+  <button type="button" id="signout">Sign out</button>
 </div>
 
 <div id="celebrate"><div class="box"><span class="big">&#127881;</span><span id="celebrateText">Quest complete!</span></div></div>
@@ -309,7 +249,7 @@ function questCat(q) {
 function renderQuests() {
   const list = quests;
   const el = $('questList');
-  el.innerHTML = list.length ? '' : '<div class="muted">No side quests yet.</div>';
+  el.innerHTML = list.length ? '' : '<h2>Quests</h2><div class="card pad">No side quests yet.</div>';
 
   // group by category (case-insensitive), uncategorized first
   const groups = new Map();
@@ -322,12 +262,12 @@ function renderQuests() {
   const ordered = [...groups.values()].sort((a, b) => (a.label === '' ? -1 : b.label === '' ? 1 : a.label.localeCompare(b.label)));
 
   ordered.forEach(g => {
-    if (g.label !== '') {
-      const h = document.createElement('div');
-      h.className = 'cathead';
-      h.textContent = g.label;
-      el.appendChild(h);
-    }
+    const h = document.createElement('h2');
+    h.textContent = g.label || 'Quests';
+    el.appendChild(h);
+    const card = document.createElement('div');
+    card.className = 'card';
+    el.appendChild(card);
     g.items.forEach(q => {
       const row = document.createElement('div');
       row.className = 'quest';
@@ -345,7 +285,7 @@ function renderQuests() {
       const catBtn = document.createElement('button');
       catBtn.className = 'badge';
       catBtn.title = 'Change category';
-      catBtn.textContent = questCat(q) || '+ cat';
+      catBtn.textContent = questCat(q) || 'Add category';
       catBtn.onclick = () => toggleCatEditor(row, q);
       meta.appendChild(catBtn);
       const st = document.createElement('span');
@@ -398,7 +338,7 @@ function renderQuests() {
       };
       act.appendChild(more);
       row.appendChild(act);
-      el.appendChild(row);
+      card.appendChild(row);
     });
   });
 }
@@ -432,6 +372,14 @@ function toggleCatEditor(row, q) {
   inp.focus();
 }
 
+$('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+$('addToggle').onclick = () => {
+  const open = $('addRow').hidden;
+  $('addRow').hidden = !open;
+  $('addToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('newTitle').focus();
+};
+
 $('addBtn').onclick = async () => {
   const title = $('newTitle').value.trim();
   if (!title) return;
@@ -440,6 +388,8 @@ $('addBtn').onclick = async () => {
   await sb.from('quests').insert({ title, category: cat ? 'sidequest:' + cat : 'sidequest', xp: SQ_XP, created_by: user.id });
   $('newTitle').value = '';
   $('newCat').value = '';
+  $('addRow').hidden = true;
+  $('addToggle').setAttribute('aria-expanded', 'false');
   loadQuests();
 };
 
@@ -553,7 +503,6 @@ function questRollDetails(q) {
   if (/\b(walk|stretch)\b/.test(title) && minutes && minutes <= 20) effort = 'easy';
   else if (/^read (five|5) pages?\b/.test(title)) { minutes ??= 10; effort = 'easy'; }
   else if (/\bone[ -]line poem\b/.test(title)) { minutes ??= 5; effort = 'easy'; }
-  else if (/\bsketch\b/.test(title)) { minutes ??= 15; effort = 'medium'; }
   else if (/^plan\b.*\bfirst task\b/.test(title)) { minutes ??= 5; effort = 'easy'; }
   return { minutes, effort, estimated: true };
 }
@@ -687,13 +636,13 @@ function doRoll() {
   const r = $('rollResult');
   r.style.display = 'block';
   if (window.__lastRoll && !pool.some(q => q.id === window.__lastRoll)) window.__lastRoll = null;
-  if (!pool.length) { r.textContent = quests.length ? 'No quests match. Try changing a filter or selecting All categories.' : 'No side quests to roll yet. Add one below!'; return; }
+  if (!pool.length) { r.textContent = quests.length ? 'No quests match. Try changing a filter or selecting All categories.' : 'No side quests to roll yet. Tap + to add one.'; return; }
   const availableCount = pool.length;
   if (settings.repeat === 'avoid' && pool.length > 1 && window.__lastRoll) { const p2 = pool.filter(q => q.id !== window.__lastRoll); if (p2.length) pool = p2; }
   const q = pool[Math.floor(Math.random() * pool.length)];
   window.__lastRoll = q.id;
   rollCount += 1;
-  $('rollBtn').textContent = '🎲 Roll again';
+  $('rollBtn').textContent = 'Roll again';
   r.innerHTML = '<span class="rcat"></span><span class="rt"></span><div class="muted rnote"></div><div class="ractions"></div>';
   r.querySelector('.rcat').textContent = [catLabel(q), '+' + q.xp + ' XP', rollDetailsLabel(questRollDetails(q)) || 'Time and difficulty not set'].join(' · ');
   r.querySelector('.rt').textContent = q.title;
