@@ -128,7 +128,7 @@
     <div class="card" id="real"></div>
     <div id="bossBox" hidden><h2>Boss quest</h2><div class="card"><input id="bossTitle" placeholder="Your own boss quest"><p style="margin-top:8px"><button id="bossAdd" class="wide">Add it (200 XP)</button></p></div></div>
     <h2>Quests</h2>
-    <div class="card"><input id="newTitle" placeholder="New side quest"><input id="newCat" placeholder="Category (optional)" style="margin-top:8px"><p style="margin-top:8px"><button id="addBtn" class="wide">Add quest</button></p></div>
+    <div class="card"><input id="newTitle" placeholder="New side quest"><input id="newCat" placeholder="Category (optional)" style="margin-top:8px"><select id="newXp" aria-label="XP" style="margin-top:8px"><option value="50">50 XP</option><option value="100">100 XP (bigger quest)</option></select><p style="margin-top:8px"><button id="addBtn" class="wide">Add quest</button></p></div>
     <div class="card list" id="quests"></div>
     <div class="card"><a href="https://wheeeeeeeeeeeeeee.github.io/goals/" style="color:var(--accent)">Open Goals</a></div>
     <button id="signout" class="wide" style="color:var(--red);background:var(--card)">Sign out</button>
@@ -193,7 +193,10 @@ function details(q) {
   let minutes = m ? ({ five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30 }[m[1]] || +m[1]) : null;
   if (/^read (five|5) pages?\b/.test(t)) minutes = minutes || 10;
   if (/one[ -]line poem|^plan\b.*first task/.test(t)) minutes = minutes || 5;
-  return { minutes, effort: minutes && minutes <= 10 ? 'easy' : null };
+  let effort = null;
+  const known = [[/shadow or reflection/, 10, 'easy'], [/smiski|lego figure/, 15, 'easy'], [/route you.ve never/, 20, 'easy'], [/rock or shell/, null, 'medium'], [/fencing footwork/, 5, 'medium'], [/peloton/, 15, 'medium'], [/six[ -]word story/, 5, 'easy'], [/^bake /, 60, 'medium']].find(k => k[0].test(t));
+  if (known) { minutes = known[1]; effort = known[2]; }
+  return { minutes, effort: effort || (minutes && minutes <= 10 ? 'easy' : null) };
 }
 function deadlineFor(q) {
   const m = details(q).minutes;
@@ -534,7 +537,7 @@ async function add(title, category, xp) {
   if (res.error) { alert('Could not add: ' + res.error.message); return false; }
   await load(); return true;
 }
-$('addBtn').onclick = async () => { const t = $('newTitle').value.trim(), c = $('newCat').value.trim(); if (t && await add(t, c ? 'sidequest:' + c : 'sidequest', 50)) { $('newTitle').value = $('newCat').value = ''; toast('Added to the wheel'); } };
+$('addBtn').onclick = async () => { const t = $('newTitle').value.trim(), c = $('newCat').value.trim(); if (t && await add(t, c ? 'sidequest:' + c : 'sidequest', +$('newXp').value)) { $('newTitle').value = $('newCat').value = ''; toast('Added to the wheel'); } };
 $('bossAdd').onclick = async () => { const t = $('bossTitle').value.trim(); if (t && await add(t, 'sidequest:Boss', 200)) $('bossTitle').value = ''; };
 $('spin').onclick = spin;
 $('noteBtn').onclick = () => enableNotes(true);
