@@ -6,7 +6,7 @@ self.addEventListener('push', event => {
   let data = {};
   try { data = event.data.json(); } catch (e) {}
   const title = (data.title || 'Side Quests').replace(/^Quest due: \u23f1 /, '');
-  const jobs = [self.registration.showNotification(title, { body: data.body || '', icon: 'icon-192.png?v=2', data: { url: 'next.html' } })];
+  const jobs = [self.registration.showNotification(title, { body: data.body || '', icon: 'icon-192.png?v=2', data: { url: './' } })];
   if (data.receipt) jobs.push(fetch(data.receipt, { method: 'POST', headers: { Authorization: 'Bearer ' + ANON_KEY } }).catch(() => {}));
   event.waitUntil(Promise.all(jobs));
 });
