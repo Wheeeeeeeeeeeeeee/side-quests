@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Side Quests">
 <meta name="theme-color" content="#f2f2f7">
+<link rel="manifest" href="manifest-next.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <title>Side Quests</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -65,6 +66,9 @@
   @keyframes fall { to { transform:translateY(105vh) rotate(720deg); opacity:.3; } }
   .still *, .still *::before { animation:none !important; transition:none !important; }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+  .clock { font-size:52px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.02em; text-align:center; margin:10px 0 2px; }
+  .clock.low { color:var(--red); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
 </style>
 </head>
 <body>
@@ -88,7 +92,7 @@
       </div>
     </div>
     <div class="card active" id="active" hidden></div>
-    <div class="card">
+    <div class="card" id="wheelCard">
       <div class="chips" id="cats"></div>
       <div class="wheelwrap"><div class="pointer" id="pointer">&#9660;</div><svg id="wheel" viewBox="-100 -100 200 200" aria-hidden="true"></svg><div class="hub"></div></div>
       <button id="spin" class="primary wide">Spin the wheel</button>
@@ -108,6 +112,8 @@
   </section>
 
   <section id="v-settings" class="view" hidden>
+    <h2>Notifications</h2>
+    <div class="card"><p class="muted" id="noteStatus"></p><p style="margin-top:8px"><button id="noteBtn" class="wide">Turn on reminders</button></p></div>
     <h2>Look</h2>
     <div class="card" id="look"></div>
     <h2>Real rewards</h2>
@@ -136,7 +142,7 @@ const LADDER = [
   'Real reward you pick', 'Explorer rank and the mystery "?" slice (double XP)', 'Spin sound', 'Streak shield: one missed day keeps your streak',
   'New wheel pointer', 'Adventurer rank and the gold slice (triple XP, once a day)', 'Real reward, plus add 30 minutes to a quest once a day',
   'New confetti style', 'Pathfinder rank and your own boss quest (200 XP)', 'Night wheel theme', 'Trailblazer rank and a double XP day once a week',
-  'Real reward you pick', 'Gold badge frame', 'Hero rank, gold site theme and name your wheel', 'Write your own notification message (arrives with notifications)'];
+  'Real reward you pick', 'Gold badge frame', 'Hero rank, gold site theme and name your wheel', 'Write your own notification message'];
 const FILLER = [2, 5, 8, 10, 13, 15, 18, 20];
 const RANKS = [[1, 'Rookie'], [4, 'Scout'], [7, 'Explorer'], [11, 'Adventurer'], [14, 'Pathfinder'], [16, 'Trailblazer'], [19, 'Hero'], [22, 'Legend']];
 const PALETTES = { Starter: ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5856d6'], Sunset: ['#ff375f', '#ff6b35', '#f7a600', '#c9184a', '#7b2cbf', '#e85d04'], Night: ['#1d3557', '#2b2d6e', '#3c096c', '#14444f', '#4a1942', '#22333b'] };
@@ -256,34 +262,107 @@ function showResult() {
   const box = $('result'), q = picked && templates.find(x => x.id === picked.id);
   box.hidden = !q; box.replaceChildren();
   if (!q) return;
-  const d = details(q);
-  const ok = el('button', { className: 'primary wide', textContent: 'Confirm quest' });
-  ok.onclick = () => {
-    store('active', { ...picked, deadline: deadlineFor(q), started: Date.now() });
-    picked = null; showResult(); showActive(); window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-  box.append(el('p', { className: 'muted', textContent: [cat(q), '+' + q.xp * picked.mult + ' XP', d.minutes ? d.minutes + ' min' : null].filter(Boolean).join(' \u00b7 ') }),
-    el('strong', { textContent: q.title }), ok,
-    el('p', { className: 'muted', textContent: 'Finish by ' + when(deadlineFor(q)) + ' for +25 XP. Or spin again.', style: 'margin-top:8px' }));
+  const d = details(q), end = deadlineFor(q);
+  const yes = el('button', { className: 'primary', textContent: 'Accept' });
+  yes.onclick = () => accept(q);
+  const no = el('button', { textContent: 'Spin again' });
+  no.onclick = () => { picked = null; showResult(); $('wheelCard').scrollIntoView({ behavior: 'smooth' }); spin(); };
+  box.append(el('p', { className: 'muted', textContent: [cat(q), '+' + (q.xp * picked.mult + 25) + ' XP', d.minutes ? 'takes ' + d.minutes + ' min' : null].filter(Boolean).join(' \u00b7 ') }),
+    el('strong', { textContent: q.title }), el('p', { className: 'muted', textContent: 'Accept and you have until ' + when(end) + '. Miss it or opt out and you get nothing.' }),
+    el('div', { className: 'two' }, no, yes));
+}
+
+// Reminders are sent by the same service Goals uses: a short-lived row that falls due at each reminder time.
+async function addReminders(q, a) {
+  const span = a.deadline - a.started, by = when(a.deadline);
+  const last = span > 6 * 3600e3 ? 7200e3 : Math.min(900e3, span / 4);
+  const own = has(20) && prefs.note ? prefs.note + ': ' : '';
+  const plan = [[a.started, 'Timer on: ' + q.title + ', finish by ' + by], [a.started + span / 2, 'Reminder: ' + q.title + ' by ' + by], [a.deadline - last, 'Almost out of time: ' + q.title + ' by ' + by]];
+  const { data: { user } } = await sb.auth.getUser();
+  const res = await sb.from('quests').insert(plan.map(([t, text]) => ({ title: '\u23f1 ' + own + text, category: 'sidequest:history:' + q.id, xp: q.xp * a.mult + 25, created_by: user.id, due_at: new Date(t).toISOString() }))).select('id');
+  return res.error ? [] : res.data.map(r => r.id);
+}
+const dropReminders = a => a && a.rows && a.rows.length ? sb.from('quests').delete().in('id', a.rows).eq('status', 'open').then(r => r) : Promise.resolve();
+
+async function accept(q) {
+  const a = { ...picked, deadline: deadlineFor(q), started: Date.now(), rows: [] };
+  store('active', a); picked = null; showResult(); showActive(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  enableNotes(false);
+  try {
+    const rows = await addReminders(q, a), now = store('active');
+    if (now && now.started === a.started) store('active', { ...now, rows }); else await dropReminders({ rows });
+  } catch (e) { console.warn(e); }
+}
+
+function end(message) {
+  const a = store('active');
+  store('active', null); dropReminders(a); showActive();
+  if (message) toast(message);
 }
 
 function showActive() {
   const box = $('active'), a = store('active'), q = a && templates.find(x => x.id === a.id);
-  box.hidden = !q; box.replaceChildren();
+  box.hidden = !q; $('wheelCard').hidden = !!q; box.replaceChildren();
   if (!q) return;
-  const onTime = Date.now() <= a.deadline;
+  if (Date.now() > a.deadline) { end('Time\u2019s up\nNo XP this time'); return; }
+  $('result').hidden = true;
+  const clock = el('div', { className: 'clock', id: 'clock' }), fill = el('i', { id: 'clockFill' });
   const fin = el('button', { className: 'primary', textContent: 'Done' });
-  fin.onclick = () => { fin.disabled = true; finish(q).catch(e => { fin.disabled = false; alert('Could not save: ' + e.message); }); };
-  const drop = el('button', { textContent: 'Drop' });
-  drop.onclick = () => { store('active', null); showActive(); };
-  const btns = el('div', { className: 'chips', style: 'margin-top:10px' }, fin, drop);
+  fin.onclick = () => { if (Date.now() > a.deadline) return end('Time\u2019s up\nNo XP this time'); fin.disabled = true; finish(q).catch(e => { fin.disabled = false; alert('Could not save: ' + e.message); }); };
+  const out = el('button', { textContent: 'Opt out', style: 'color:var(--red)' });
+  out.onclick = () => { if (confirm('Opt out? You get nothing for this one.')) end('Opted out\nSpin a new one'); };
+  box.append(el('p', { className: 'kicker', textContent: 'Your quest' }), el('strong', { textContent: q.title, style: 'display:block;font-size:22px;margin:4px 0' }), clock,
+    el('div', { className: 'bar' }, fill), el('p', { className: 'muted', textContent: 'Finish by ' + when(a.deadline) + ' for +' + (q.xp * a.mult + 25) + ' XP', style: 'text-align:center;margin-top:8px' }),
+    el('div', { className: 'two' }, out, fin));
   if (has(12) && !a.extended && store('extended') !== dayKey(Date.now())) {
-    const more = el('button', { textContent: '+30 min' });
-    more.onclick = () => { store('active', { ...a, extended: true, deadline: a.deadline + 1800e3 }); store('extended', dayKey(Date.now())); showActive(); };
-    btns.append(more);
+    const more = el('button', { textContent: '+30 min', className: 'wide', style: 'margin-top:8px' });
+    more.onclick = () => { store('active', { ...store('active'), extended: true, deadline: a.deadline + 1800e3 }); store('extended', dayKey(Date.now())); showActive(); };
+    box.append(more);
   }
-  box.append(el('p', { className: 'kicker', textContent: 'Your quest' }), el('strong', { textContent: q.title, style: 'display:block;font-size:22px;margin:4px 0' }),
-    el('p', { className: 'muted', textContent: (onTime ? 'Finish by ' + when(a.deadline) + ' for the +25 bonus' : 'Time limit passed. It still counts.') + ' \u00b7 +' + q.xp * a.mult + ' XP' }), btns);
+  tick();
+}
+function tick() {
+  const a = store('active');
+  if (!a || !$('clock')) return;
+  const left = a.deadline - Date.now();
+  if (left <= 0) { end('Time\u2019s up\nNo XP this time'); return; }
+  const t = Math.floor(left / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+  $('clock').textContent = (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+  $('clock').classList.toggle('low', left < 600e3);
+  $('clockFill').style.width = Math.max(0, Math.min(100, left / (a.deadline - a.started) * 100)) + '%';
+}
+setInterval(() => { if (uid) tick(); }, 1000);
+
+// Notifications (iPhone only allows them for a Home Screen app).
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const keyBytes = k => Uint8Array.from(atob((k + '='.repeat((4 - k.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function noteStatus() {
+  let text = 'On iPhone: add this page to your Home Screen, open it from there, then turn reminders on.', on = false;
+  if (canPush()) try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    on = Notification.permission === 'granted' && !!(reg && await reg.pushManager.getSubscription());
+    text = on ? 'On. You get one when you accept, halfway, and near the end (up to 5 minutes late).' : Notification.permission === 'denied' ? 'Blocked in this device\u2019s notification settings.' : 'Off on this device.';
+  } catch (e) { console.warn(e); }
+  $('noteStatus').textContent = text; $('noteBtn').hidden = on || !canPush();
+}
+async function enableNotes(fromButton) {
+  if (!canPush()) { if (fromButton) noteStatus(); return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return noteStatus();
+    await navigator.serviceWorker.register('sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(window.__VAPID_PUBLIC_KEY__) });
+    const j = sub.toJSON(), { data: { user } } = await sb.auth.getUser();
+    const { data: mine } = await sb.from('push_subscriptions').select('endpoint').eq('endpoint', j.endpoint);
+    if (!mine || !mine.length) {
+      // The old every-few-hours "Do your tasks" alert would restart with a new subscription, so switch it off.
+      await sb.from('general_reminders').update({ enabled: false }).eq('enabled', true);
+      const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, receipt_token: crypto.randomUUID(), user_id: user.id, user_agent: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+      if (error) throw error;
+    }
+  } catch (e) { toast('Reminders could not be set up'); console.warn(e); }
+  noteStatus();
 }
 
 // Every finish is its own record, so bonus XP never changes the quest itself.
@@ -292,7 +371,8 @@ async function finish(q) {
   let xp = q.xp * a.mult;
   const notes = [];
   if (store('dbl') === dayKey(Date.now())) { xp *= 2; notes.push('Double XP day'); }
-  if (Date.now() <= a.deadline) { xp += 25; notes.push('On time +25'); }
+  if (Date.now() > a.deadline) return end('Time\u2019s up\nNo XP this time');
+  xp += 25;
   if (!done.some(r => dayKey(r.completed_at) === dayKey(Date.now()))) {
     const n = streak(true);
     const bonus = n && n % 7 === 0 ? 100 : n === 3 ? 25 : 0;
@@ -301,7 +381,9 @@ async function finish(q) {
   const { data: { user } } = await sb.auth.getUser();
   const res = await sb.from('quests').insert({ title: q.title, category: 'sidequest:history:' + q.id, xp, created_by: user.id, status: 'done', completed_at: new Date().toISOString(), started_at: new Date(a.started).toISOString() }).select('id');
   if (res.error) throw res.error;
+  const live = store('active');
   store('active', null);
+  await dropReminders(live);
   if (a.gold) store('gold', dayKey(Date.now()));
   await load();
   if (has(2)) confetti();
@@ -393,6 +475,7 @@ function renderSettings() {
     choice('Button color', 'accent', ['Blue', 'Green', 'Purple', 'Pink', 'Orange'], 5),
     toggle('Spin sound', 'sound', 8), choice('Wheel pointer', 'pointer', ['Diamond', 'Classic'], 10),
     choice('Confetti style', 'confetti', ['Stars', 'Squares'], 13), choice('Gold theme', 'gold', ['Off', 'On'], 19),
+    (() => { const i = el('input', { value: prefs.note || '', disabled: !has(20), maxLength: 40 }); i.onchange = () => savePref('note', i.value.trim()); return el('label', { className: 'field', textContent: 'Your notification message' + (has(20) ? '' : ' (level 20)') }, i); })(),
     el('label', { className: 'field', textContent: 'Wheel name' + (has(19) ? '' : ' (level 19)') }, name));
   $('real').replaceChildren(...[6, 12, 17].map(n => {
     const i = el('input', { value: store('real' + n) || '', placeholder: 'What do you get?', maxLength: 80 });
@@ -425,6 +508,7 @@ async function add(title, category, xp) {
 $('addBtn').onclick = async () => { const t = $('newTitle').value.trim(), c = $('newCat').value.trim(); if (t && await add(t, c ? 'sidequest:' + c : 'sidequest', 50)) { $('newTitle').value = $('newCat').value = ''; toast('Added to the wheel'); } };
 $('bossAdd').onclick = async () => { const t = $('bossTitle').value.trim(); if (t && await add(t, 'sidequest:Boss', 200)) $('bossTitle').value = ''; };
 $('spin').onclick = spin;
+$('noteBtn').onclick = () => enableNotes(true);
 $('filterBtn').onclick = () => { $('filters').hidden = !$('filters').hidden; };
 ['fTime', 'fEffort', 'fKind'].forEach(id => { $(id).onchange = () => { picked = null; showResult(); drawWheel(); }; });
 $('nav').onclick = e => {
@@ -451,6 +535,7 @@ async function start() {
   uid = session.user.id; prefs = store('prefs') || {};
   $('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   await load();
+  noteStatus();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && uid && !spinning) load(); });
 start();
